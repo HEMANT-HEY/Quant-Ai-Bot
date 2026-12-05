@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quant-ai"
+version = "0.1.0"
+description = "QUANT AI - Research-driven AI-assisted Forex trading platform for MetaTrader 5"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+packages = [
+    "quant_ai",
+    "quant_ai.mt5",
+    "quant_ai.analysis",
+    "quant_ai.ai",
+    "quant_ai.strategies",
+    "quant_ai.risk",
+    "quant_ai.execution",
+    "quant_ai.backtesting",
+    "quant_ai.backend",
+    "quant_ai.database",
+    "quant_ai.notifications",
+]
+
+[tool.setuptools.package-dir]
+quant_ai = "."
+
+[tool.pytest.ini_options]
+pythonpath = [".."]
+testpaths = ["tests"]
+addopts = "-v"
+asyncio_default_fixture_loop_scope = "function"
+

@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/api/client.ts","./src/components/marketchart.tsx","./src/components/ui.tsx","./src/pages/portfolioviews.tsx","./src/pages/systemviews.tsx","./src/pages/tradingviews.tsx","./src/types/quant.ts"],"version":"5.9.3"}

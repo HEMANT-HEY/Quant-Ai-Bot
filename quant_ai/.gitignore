@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+logs/*.log
+logs/*.jsonl
+data/*.db
+data/*.sqlite*
+models/*.pkl
+models/*.joblib
+models/*.pt
+.pytest_cache/
+node_modules/
+dist/
+
