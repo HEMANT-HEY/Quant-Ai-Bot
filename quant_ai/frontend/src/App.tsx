@@ -68,8 +68,17 @@ const NAV_ITEMS: Array<{ id: NavPage; label: string; icon: React.ComponentType<{
   { id: "settings", label: "General Settings", icon: Settings },
 ];
 
+const VALID_PAGES = new Set<NavPage>(NAV_ITEMS.map((item) => item.id));
+
+function getInitialPage(): NavPage {
+  const params = new URLSearchParams(window.location.search);
+  const q = params.get("page") as NavPage | null;
+  if (q && VALID_PAGES.has(q)) return q;
+  return "overview";
+}
+
 export default function App() {
-  const [page, setPage] = useState<NavPage>("overview");
+  const [page, setPage] = useState<NavPage>(getInitialPage);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -155,6 +164,9 @@ export default function App() {
             key={id}
             onClick={() => {
               setPage(id);
+              const url = new URL(window.location.href);
+              url.searchParams.set("page", id);
+              window.history.replaceState({}, "", url.toString());
               setMobileOpen(false);
             }}
             className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition ${
