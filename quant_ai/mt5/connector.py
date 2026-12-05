@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional, Protocol
 
 from quant_ai.config import MT5Settings
@@ -67,7 +68,20 @@ class MT5Connector:
     ) -> None:
         self._settings = settings
         self._backend = backend
+        self._uses_injected_backend = backend is not None
         self._initialized = False
+
+    @staticmethod
+    def _detect_windows_terminal_path() -> Optional[str]:
+        candidates = (
+            r"C:\Program Files\XM Global MT5\terminal64.exe",
+            r"C:\Program Files\MetaTrader 5\terminal64.exe",
+            r"C:\Program Files (x86)\MetaTrader 5\terminal64.exe",
+        )
+        for candidate in candidates:
+            if Path(candidate).is_file():
+                return candidate
+        return None
 
     @property
     def backend(self) -> MT5Backend:
@@ -89,8 +103,11 @@ class MT5Connector:
             "timeout": self._settings.timeout_ms,
             "portable": self._settings.portable,
         }
-        if self._settings.terminal_path:
-            init_kwargs["path"] = self._settings.terminal_path
+        resolved_path = self._settings.terminal_path or (
+            None if self._uses_injected_backend else self._detect_windows_terminal_path()
+        )
+        if resolved_path:
+            init_kwargs["path"] = resolved_path
 
         # Pass login credentials directly during initialize when all 3 are provided
         if self._settings.has_credentials():

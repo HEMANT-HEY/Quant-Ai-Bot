@@ -23,7 +23,12 @@ export function OverviewPage({
 }) {
   if (!overview) {
     if (apiError) {
-      return <EmptyState title="Live Overview Error" detail={apiError} />;
+      return (
+        <EmptyState
+          title="Backend API Not Connected"
+          detail="Start FastAPI on Windows (--serve-api or --run-24x7) and open http://127.0.0.1:8000, or set your HTTPS tunnel URL in General Settings."
+        />
+      );
     }
     return <LoadingState message="Loading live overview..." />;
   }
@@ -150,6 +155,12 @@ export function LiveChartsPage({ symbols }: { symbols: string[] }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (symbols.length > 0 && !symbols.includes(symbol)) {
+      setSymbol(symbols[0]);
+    }
+  }, [symbols, symbol]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -180,7 +191,7 @@ export function LiveChartsPage({ symbols }: { symbols: string[] }) {
               onChange={(e) => setSymbol(e.target.value)}
               className="rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 font-mono text-xs text-slate-100"
             >
-              {symbols.map((s) => (
+              {(symbols.length > 0 ? symbols : [symbol]).map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
@@ -237,6 +248,12 @@ export function AIAnalysisPage({ symbols }: { symbols: string[] }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (symbols.length > 0 && !symbols.includes(symbol)) {
+      setSymbol(symbols[0]);
+    }
+  }, [symbols, symbol]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -267,7 +284,7 @@ export function AIAnalysisPage({ symbols }: { symbols: string[] }) {
             onChange={(e) => setSymbol(e.target.value)}
             className="rounded-lg border border-slate-700 bg-navy-900 px-3 py-1.5 font-mono text-xs"
           >
-            {symbols.map((s) => (
+            {(symbols.length > 0 ? symbols : [symbol]).map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
@@ -553,6 +570,12 @@ export function SMCAnalysisPage({ symbols }: { symbols: string[] }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (symbols.length > 0 && !symbols.includes(symbol)) {
+      setSymbol(symbols[0]);
+    }
+  }, [symbols, symbol]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -582,7 +605,7 @@ export function SMCAnalysisPage({ symbols }: { symbols: string[] }) {
         right={
           <div className="flex items-center gap-2">
             <select value={symbol} onChange={(e) => setSymbol(e.target.value)} className="rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 font-mono text-xs">
-              {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+              {(symbols.length > 0 ? symbols : [symbol]).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <select value={timeframe} onChange={(e) => setTimeframe(e.target.value)} className="rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-1.5 font-mono text-xs">
               {TIMEFRAMES.map((tf) => <option key={tf} value={tf}>{tf}</option>)}

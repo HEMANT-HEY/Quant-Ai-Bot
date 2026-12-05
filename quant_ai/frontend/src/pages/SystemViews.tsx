@@ -113,14 +113,19 @@ export function MT5AccountPage({ onOverviewRefresh }: { onOverviewRefresh: () =>
   }, [load]);
 
   const handleConnect = async () => {
+    const trimmedLogin = login.trim();
+    if (trimmedLogin && !/^\d+$/.test(trimmedLogin)) {
+      setError("MT5 Login must be digits only (your numeric MT5 Account ID, not an email address).");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const res = await quantApi.connectMt5({
-        login: login ? Number(login) : null,
+        login: trimmedLogin ? Number(trimmedLogin) : null,
         password: password || undefined,
-        server: server || undefined,
-        terminal_path: terminalPath || undefined,
+        server: server.trim() || undefined,
+        terminal_path: terminalPath.trim() || undefined,
       });
       setStatus(res);
       setPassword("");
@@ -134,9 +139,12 @@ export function MT5AccountPage({ onOverviewRefresh }: { onOverviewRefresh: () =>
 
   const handleDisconnect = async () => {
     setBusy(true);
+    setError(null);
     try {
       setStatus(await quantApi.disconnectMt5());
       onOverviewRefresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to disconnect MT5");
     } finally {
       setBusy(false);
     }
@@ -175,7 +183,7 @@ export function MT5AccountPage({ onOverviewRefresh }: { onOverviewRefresh: () =>
               </label>
               <label className="text-xs">
                 <span className="text-slate-400">terminal64.exe Path (optional)</span>
-                <input value={terminalPath} onChange={(e) => setTerminalPath(e.target.value)} placeholder="C:\\Program Files\\MetaTrader 5\\terminal64.exe" className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 font-mono" />
+                <input value={terminalPath} onChange={(e) => setTerminalPath(e.target.value)} placeholder="C:\\Program Files\\XM Global MT5\\terminal64.exe (or blank to auto-detect)" className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 font-mono" />
               </label>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -320,9 +328,13 @@ export function TelegramSettingsPage() {
   const sendTest = async () => {
     setError(null);
     setStatusMsg(null);
-    const res = await quantApi.testTelegram();
-    if (res.sent) setStatusMsg("Test Telegram alert delivered.");
-    else setError(String(res.error ?? "Failed to send Telegram alert"));
+    try {
+      const res = await quantApi.testTelegram();
+      if (res.sent) setStatusMsg("Test Telegram alert delivered.");
+      else setError(String(res.error ?? "Failed to send Telegram alert"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to send Telegram test alert");
+    }
   };
 
   return (
@@ -418,7 +430,12 @@ export function EconomicCalendarPage() {
                 <input
                   type="checkbox"
                   checked={Boolean(policy.require_calendar_data)}
-                  onChange={(e) => void quantApi.updateCalendarPolicy({ require_calendar_data: e.target.checked }).then(setData)}
+                  onChange={(e) =>
+                    void quantApi
+                      .updateCalendarPolicy({ require_calendar_data: e.target.checked })
+                      .then(setData)
+                      .catch((err) => setError(err instanceof Error ? err.message : "Failed to update calendar policy"))
+                  }
                   className="accent-blue-500"
                 />
                 Block entries if calendar feed unavailable
@@ -466,7 +483,12 @@ export function EconomicCalendarPage() {
                     <div className="flex items-center gap-3 font-mono text-slate-400">
                       <span>{String(ev.scheduled_utc)}</span>
                       <button
-                        onClick={() => void quantApi.deleteCalendarEvent(String(ev.event_id)).then(setData)}
+                        onClick={() =>
+                          void quantApi
+                            .deleteCalendarEvent(String(ev.event_id))
+                            .then(setData)
+                            .catch((err) => setError(err instanceof Error ? err.message : "Failed to remove event"))
+                        }
                         className="text-red-400 hover:text-red-300"
                       >
                         Remove

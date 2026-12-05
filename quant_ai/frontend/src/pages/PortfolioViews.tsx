@@ -376,7 +376,16 @@ export function BacktestingPage({ symbols }: { symbols: string[] }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void quantApi.getBacktestReports().then(setReports).catch(() => {});
+    if (symbols.length > 0 && !symbols.includes(symbol)) {
+      setSymbol(symbols[0]);
+    }
+  }, [symbols, symbol]);
+
+  useEffect(() => {
+    void quantApi
+      .getBacktestReports()
+      .then(setReports)
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load backtest reports"));
   }, []);
 
   const run = async () => {
@@ -410,7 +419,7 @@ export function BacktestingPage({ symbols }: { symbols: string[] }) {
           <label className="text-xs">
             <span className="text-slate-400">Symbol</span>
             <select value={symbol} onChange={(e) => setSymbol(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-2 font-mono">
-              {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+              {(symbols.length > 0 ? symbols : [symbol]).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
           <label className="text-xs">
