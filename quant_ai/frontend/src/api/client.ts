@@ -75,7 +75,24 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
           detail = String(errBody.message);
         }
       } catch {
-        detail = detail.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 240);
+        const titleMatch = detail.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const stripped = detail
+          .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/&middot;/g, "·")
+          .replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/\s+/g, " ")
+          .trim();
+        const title = titleMatch?.[1]?.replace(/&middot;/g, "·").replace(/\s+/g, " ").trim();
+        detail = (title || stripped).slice(0, 200);
+        if (res.status === 404 && !base && window.location.hostname.endsWith(".github.io")) {
+          detail = `${detail || "Page not found"} — GitHub Pages serves static UI files only. Open http://127.0.0.1:8000 on your PC or set an HTTPS FastAPI backend URL in General Settings (?api=https://...).`;
+        }
       }
     }
     const statusLabel = `${res.status}${res.statusText ? ` ${res.statusText}` : ""}`;

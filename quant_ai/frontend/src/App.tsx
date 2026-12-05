@@ -262,12 +262,27 @@ export default function App() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
-          {apiError && (
-            <div className="mb-4">
+          {apiError && page !== "about" && (
+            <div className="mb-4 space-y-2">
               <ErrorBanner message={apiError} onRetry={() => void refreshOverview()} />
+              {page !== "settings" && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                  <button
+                    onClick={() => {
+                      setPage("settings");
+                      const url = new URL(window.location.href);
+                      url.searchParams.set("page", "settings");
+                      window.history.replaceState({}, "", url.toString());
+                    }}
+                    className="rounded-lg border border-blue-500/40 bg-blue-600/20 px-3 py-1.5 font-medium text-sky-300 hover:bg-blue-600/30"
+                  >
+                    Connect FastAPI Backend URL (General Settings)
+                  </button>
+                </div>
+              )}
             </div>
           )}
-          {!apiError && wsError && (
+          {!apiError && wsError && page !== "about" && (
             <div className="mb-4">
               <ErrorBanner message={wsError} />
             </div>
