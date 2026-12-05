@@ -151,3 +151,38 @@ def test_backend_all_dashboard_endpoints_and_websocket(tmp_path):
         pong = ws.receive_json()
         assert pong["event"] == "pong"
 
+
+def test_autonomous_24x7_reconnect_and_demo_cycle(tmp_path):
+    settings = AppSettings(
+        trading_mode=TradingMode.DEMO_AUTO,
+        symbols=["EURUSD"],
+        auto_connect_mt5=True,
+        auto_demo_loop=True,
+        demo_loop_interval_seconds=60,
+        database_url=f"sqlite:///{(tmp_path / 'test_24x7.db').as_posix()}",
+    )
+    backend = RealisticDemoMT5Backend(bullish=True)
+    svc = QuantAIService(
+        settings=settings,
+        mt5_backend=backend,
+        journal=TradeJournalRepository(settings.database_url),
+    )
+
+    # Simulate transient disconnect -> watchdog reconnects non-fatally
+    svc.connector.disconnect()
+    assert svc.connector.check_health().connected is False
+    assert svc.ensure_mt5_connected_nonfatal() is True
+    assert svc.connector.check_health().connected is True
+
+    outcome = svc.run_autonomous_demo_cycle()
+    assert svc.last_loop_run_utc is not None
+    assert svc.last_loop_error is None
+    assert outcome["mode"] == "DEMO_AUTO"
+
+    with TestClient(create_app(svc)) as client:
+        h = client.get("/api/health").json()
+        assert h["auto_connect_mt5"] is True
+        assert h["auto_demo_loop"] is True
+        assert h["last_loop_run_utc"] is not None
+
+

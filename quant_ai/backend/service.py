@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -145,6 +146,9 @@ class QuantAIService:
         self._calendar_events: list[EconomicEvent] = []
         self._calendar_available: bool = True
         self._news_filter = EconomicNewsFilter(NewsFilterConfig())
+        self._cycle_lock = threading.RLock()
+        self.last_loop_run_utc: Optional[str] = None
+        self.last_loop_error: Optional[str] = None
 
         # Attempt non-fatal initial MT5 connection if backend was injected
         if mt5_backend is not None and not self.connector.is_initialized:
@@ -152,6 +156,74 @@ class QuantAIService:
                 self.connector.connect()
             except Exception as exc:
                 logger.warning("Initial injected MT5 connect failed: %s", exc)
+
+    def ensure_mt5_connected_nonfatal(self) -> bool:
+        """Attempt MT5 connect/reconnect without raising; records exact failure reason."""
+        with self._cycle_lock:
+            health = self.connector.check_health()
+            if health.connected:
+                return True
+            has_cfg = bool(
+                self.settings.mt5.login
+                or self.settings.mt5.terminal_path
+                or self._mt5_backend is not None
+            )
+            if not has_cfg:
+                return False
+            try:
+                self.connector.connect()
+                self.last_loop_error = None
+                return True
+            except Exception as exc:
+                self.last_loop_error = str(exc)
+                logger.warning("Auto-reconnect MT5 failed: %s", exc)
+                return False
+
+    def run_autonomous_demo_cycle(self) -> dict[str, Any]:
+        """Run one safe DEMO-only monitoring & trading cycle inside the service."""
+        with self._cycle_lock:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            if self.settings.trading_mode != TradingMode.DEMO_AUTO or self.settings.live_trading_enabled:
+                self.last_loop_run_utc = now_iso
+                self.last_loop_error = "Refused: autonomous loop runs only in DEMO_AUTO with live trading disabled."
+                return {"ran_at_utc": now_iso, "skipped": self.last_loop_error}
+            if self.risk_guard.emergency_stop_active:
+                self.last_loop_run_utc = now_iso
+                return {"ran_at_utc": now_iso, "skipped": "emergency_stop_active"}
+            if not self.ensure_mt5_connected_nonfatal():
+                self.last_loop_run_utc = now_iso
+                return {"ran_at_utc": now_iso, "skipped": self.last_loop_error or "mt5_disconnected"}
+
+            active_strats = [s for s in self._strategies if self._strategy_enabled.get(s.name, True)]
+            engine = EntryDecisionEngine(
+                intelligence_engine=self.intelligence,
+                news_filter=self._news_filter,
+                risk_guard=self.risk_guard,
+                strategies=active_strats,
+                execution_enabled=True,
+            )
+            try:
+                manager = DemoOrderManager(
+                    settings=self.settings,
+                    connector=self.connector,
+                    journal=self.journal,
+                    decision_engine=engine,
+                    risk_guard=self.risk_guard,
+                    notifier=self.telegram,
+                )
+                report = manager.run_cycle(
+                    symbols=self.settings.symbols,
+                    news_events=self._calendar_events,
+                    calendar_available=self._calendar_available,
+                )
+                self.last_loop_run_utc = now_iso
+                self.last_loop_error = None
+                return report.model_dump(mode="json")
+            except Exception as exc:
+                self.last_loop_run_utc = now_iso
+                self.last_loop_error = str(exc)
+                logger.exception("Autonomous 24/7 demo cycle error: %s", exc)
+                return {"ran_at_utc": now_iso, "error": str(exc)}
 
     # ------------------------------------------------------------------
     # Overview & MT5 Account Status

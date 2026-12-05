@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+import asyncio
 from pathlib import Path
 from typing import Any, Optional
 
@@ -29,10 +31,56 @@ def create_app(service: Optional[QuantAIService] = None) -> FastAPI:
     svc = service or QuantAIService()
     hub = WebSocketHub()
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        stop_event = asyncio.Event()
+        tasks: list[asyncio.Task] = []
+
+        async def _mt5_and_ws_watchdog() -> None:
+            if svc.settings.auto_connect_mt5 or svc.settings.auto_demo_loop:
+                await asyncio.to_thread(svc.ensure_mt5_connected_nonfatal)
+            while not stop_event.is_set():
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=15.0)
+                    break
+                except asyncio.TimeoutError:
+                    pass
+                if svc.settings.auto_connect_mt5 or svc.settings.auto_demo_loop:
+                    await asyncio.to_thread(svc.ensure_mt5_connected_nonfatal)
+                if hub.client_count > 0:
+                    await hub.broadcast("overview_updated", await asyncio.to_thread(svc.get_overview))
+
+        async def _demo_trading_loop() -> None:
+            interval = max(15, int(svc.settings.demo_loop_interval_seconds))
+            while not stop_event.is_set():
+                await asyncio.to_thread(svc.run_autonomous_demo_cycle)
+                if hub.client_count > 0:
+                    await hub.broadcast("overview_updated", await asyncio.to_thread(svc.get_overview))
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=float(interval))
+                    break
+                except asyncio.TimeoutError:
+                    pass
+
+        if svc.settings.auto_connect_mt5 or svc.settings.auto_demo_loop:
+            tasks.append(asyncio.create_task(_mt5_and_ws_watchdog()))
+        if svc.settings.auto_demo_loop:
+            tasks.append(asyncio.create_task(_demo_trading_loop()))
+
+        try:
+            yield
+        finally:
+            stop_event.set()
+            for t in tasks:
+                t.cancel()
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
+
     app = FastAPI(
         title="QUANT AI Forex Trading Platform API",
         version="0.1.0",
         description="Institutional quantitative Forex analysis, risk, backtesting, and MT5 demo execution API.",
+        lifespan=lifespan,
     )
     app.state.service = svc
     app.state.ws_hub = hub
@@ -58,6 +106,10 @@ def create_app(service: Optional[QuantAIService] = None) -> FastAPI:
             "status": "ok",
             "trading_mode": svc.settings.trading_mode.value,
             "ws_clients": hub.client_count,
+            "auto_connect_mt5": svc.settings.auto_connect_mt5,
+            "auto_demo_loop": svc.settings.auto_demo_loop,
+            "last_loop_run_utc": svc.last_loop_run_utc,
+            "last_loop_error": svc.last_loop_error,
         }
 
     @app.get("/api/overview")

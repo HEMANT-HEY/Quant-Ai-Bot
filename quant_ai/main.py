@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -164,10 +165,31 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Launch FastAPI backend + WebSocket + built React dashboard server.",
     )
+    parser.add_argument(
+        "--run-24x7",
+        action="store_true",
+        help="Launch FastAPI dashboard with MT5 auto-reconnect and continuous DEMO trading loop.",
+    )
+    parser.add_argument(
+        "--auto-connect-mt5",
+        action="store_true",
+        help="Automatically connect/reconnect MT5 when running --serve-api.",
+    )
+    parser.add_argument(
+        "--with-demo-loop",
+        action="store_true",
+        help="Run autonomous DEMO execution loop inside --serve-api.",
+    )
     args = parser.parse_args(argv)
 
-    if args.serve_api:
+    if args.serve_api or args.run_24x7:
         import uvicorn
+
+        if args.run_24x7 or args.auto_connect_mt5:
+            os.environ["QUANT_AI_AUTO_CONNECT_MT5"] = "true"
+        if args.run_24x7 or args.with_demo_loop:
+            os.environ["QUANT_AI_AUTO_DEMO_LOOP"] = "true"
+            os.environ["QUANT_AI_DEMO_LOOP_INTERVAL_SECONDS"] = str(max(15, args.interval_seconds))
 
         settings = get_settings()
         setup_logging(settings.log_level, settings.logs_dir)

@@ -156,6 +156,9 @@ class AppSettings(BaseSettings):
     log_level: str = Field(default="INFO")
     api_host: str = Field(default="127.0.0.1")
     api_port: int = Field(default=8000, ge=1, le=65535)
+    auto_connect_mt5: bool = Field(default=False)
+    auto_demo_loop: bool = Field(default=False)
+    demo_loop_interval_seconds: int = Field(default=60, ge=15, le=3600)
 
     # Nested settings
     mt5: MT5Settings = Field(default_factory=MT5Settings)
