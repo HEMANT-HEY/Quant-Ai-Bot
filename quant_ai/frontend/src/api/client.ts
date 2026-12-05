@@ -12,8 +12,57 @@ import type {
   TradeHistoryItem,
 } from "../types/quant";
 
+const API_BASE_STORAGE_KEY = "quant_ai_api_base";
+
+function normalizeBaseUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, "");
+}
+
+export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("api")) {
+      const fromQuery = normalizeBaseUrl(params.get("api") ?? "");
+      if (fromQuery) {
+        window.localStorage.setItem(API_BASE_STORAGE_KEY, fromQuery);
+      } else {
+        window.localStorage.removeItem(API_BASE_STORAGE_KEY);
+      }
+      return fromQuery;
+    }
+    const stored = normalizeBaseUrl(window.localStorage.getItem(API_BASE_STORAGE_KEY) ?? "");
+    if (stored) return stored;
+  }
+  const envBase = normalizeBaseUrl((import.meta.env?.VITE_API_BASE_URL as string | undefined) ?? "");
+  return envBase;
+}
+
+export function setApiBaseUrl(url: string): string {
+  const normalized = normalizeBaseUrl(url);
+  if (typeof window !== "undefined") {
+    if (normalized) {
+      window.localStorage.setItem(API_BASE_STORAGE_KEY, normalized);
+    } else {
+      window.localStorage.removeItem(API_BASE_STORAGE_KEY);
+    }
+  }
+  return normalized;
+}
+
+export function isStaticPagesWithoutBackend(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.location.hostname.endsWith(".github.io") && !getApiBaseUrl();
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  if (isStaticPagesWithoutBackend()) {
+    throw new Error(
+      "Static GitHub Pages mode: no backend server attached. Run FastAPI locally on Windows and enter your HTTPS backend URL in General Settings (or ?api=https://...) to view live MT5 data."
+    );
+  }
+  const base = getApiBaseUrl();
+  const fullUrl = base ? `${base}${url}` : url;
+  const res = await fetch(fullUrl, {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });
@@ -151,9 +200,16 @@ export function useQuantWebSocket(onEvent: (event: string, data: unknown) => voi
     let reconnectTimer: number | undefined;
 
     const connect = () => {
-      if (!active) return;
-      const proto = window.location.protocol === "https:" ? "wss" : "ws";
-      const wsUrl = `${proto}://${window.location.host}/ws/stream`;
+      if (!active || isStaticPagesWithoutBackend()) return;
+      const base = getApiBaseUrl();
+      let wsUrl: string;
+      if (base) {
+        const wsBase = base.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+        wsUrl = `${wsBase}/ws/stream`;
+      } else {
+        const proto = window.location.protocol === "https:" ? "wss" : "ws";
+        wsUrl = `${proto}://${window.location.host}/ws/stream`;
+      }
       ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { quantApi } from "../api/client";
+import { getApiBaseUrl, quantApi, setApiBaseUrl } from "../api/client";
 import { Badge, EmptyState, ErrorBanner, KpiCard, LoadingState, Panel } from "../components/ui";
 import type { AIStatusReport } from "../types/quant";
 
@@ -490,6 +490,8 @@ export function GeneralSettingsPage({ onOverviewRefresh }: { onOverviewRefresh: 
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [backendUrl, setBackendUrl] = useState(getApiBaseUrl);
+  const [backendMsg, setBackendMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -523,39 +525,84 @@ export function GeneralSettingsPage({ onOverviewRefresh }: { onOverviewRefresh: 
     }
   };
 
+  const applyBackendUrl = () => {
+    const saved = setApiBaseUrl(backendUrl);
+    setBackendUrl(saved);
+    setBackendMsg(saved ? `Backend URL saved (${saved}). Reconnecting...` : "Cleared custom backend URL (using same-origin).");
+    onOverviewRefresh();
+    void load();
+  };
+
   return (
-    <Panel title="General Platform Settings" subtitle="Trading universe, logging level, and live-mode protection status">
-      {loading && <LoadingState />}
-      {error && <div className="mb-3"><ErrorBanner message={error} /></div>}
-      {settings && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-2 text-xs">
-            <Badge variant="blue">Mode: {String(settings.trading_mode)}</Badge>
-            <Badge variant={settings.live_trading_enabled ? "red" : "green"}>
-              Live Trading: {settings.live_trading_enabled ? "ENABLED" : "DISABLED (SAFE)"}
-            </Badge>
-            <Badge variant="neutral">Database: {String(settings.database_backend)}</Badge>
-            <Badge variant="neutral">Magic: {String(settings.magic_number)}</Badge>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="text-xs">
-              <span className="text-slate-400">Monitored Forex Pairs (comma-separated)</span>
-              <input value={symbolsText} onChange={(e) => setSymbolsText(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 font-mono" />
-            </label>
-            <label className="text-xs">
-              <span className="text-slate-400">Log Level</span>
-              <select value={logLevel} onChange={(e) => setLogLevel(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 font-mono">
-                {["DEBUG", "INFO", "WARNING", "ERROR"].map((l) => <option key={l} value={l}>{l}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="flex items-center gap-3">
-            <button onClick={() => void save()} className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500">Save General Settings</button>
-            {msg && <span className="text-xs text-emerald-400">{msg}</span>}
-          </div>
+    <div className="space-y-4">
+      <Panel
+        title="Backend API Connection (GitHub Pages / Remote UI)"
+        subtitle="Leave blank when served locally by FastAPI. Set your HTTPS tunnel URL (e.g. Cloudflare Tunnel) when viewing via github.io."
+      >
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <label className="flex-1 text-xs">
+            <span className="text-slate-400">FastAPI Base URL</span>
+            <input
+              value={backendUrl}
+              onChange={(e) => setBackendUrl(e.target.value)}
+              placeholder="https://your-tunnel.trycloudflare.com"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 font-mono"
+            />
+          </label>
+          <button
+            onClick={applyBackendUrl}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+          >
+            Save & Connect
+          </button>
+          <button
+            onClick={() => {
+              setBackendUrl("");
+              setApiBaseUrl("");
+              setBackendMsg("Cleared custom backend URL.");
+              onOverviewRefresh();
+            }}
+            className="rounded-lg border border-slate-700 bg-navy-800 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800"
+          >
+            Reset
+          </button>
         </div>
-      )}
-    </Panel>
+        {backendMsg && <p className="mt-2 text-xs text-emerald-400">{backendMsg}</p>}
+      </Panel>
+
+      <Panel title="General Platform Settings" subtitle="Trading universe, logging level, and live-mode protection status">
+        {loading && <LoadingState />}
+        {error && <div className="mb-3"><ErrorBanner message={error} onRetry={() => void load()} /></div>}
+        {settings && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2 text-xs">
+              <Badge variant="blue">Mode: {String(settings.trading_mode)}</Badge>
+              <Badge variant={settings.live_trading_enabled ? "red" : "green"}>
+                Live Trading: {settings.live_trading_enabled ? "ENABLED" : "DISABLED (SAFE)"}
+              </Badge>
+              <Badge variant="neutral">Database: {String(settings.database_backend)}</Badge>
+              <Badge variant="neutral">Magic: {String(settings.magic_number)}</Badge>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-xs">
+                <span className="text-slate-400">Monitored Forex Pairs (comma-separated)</span>
+                <input value={symbolsText} onChange={(e) => setSymbolsText(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 font-mono" />
+              </label>
+              <label className="text-xs">
+                <span className="text-slate-400">Log Level</span>
+                <select value={logLevel} onChange={(e) => setLogLevel(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 font-mono">
+                  {["DEBUG", "INFO", "WARNING", "ERROR"].map((l) => <option key={l} value={l}>{l}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="flex items-center gap-3">
+              <button onClick={() => void save()} className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500">Save General Settings</button>
+              {msg && <span className="text-xs text-emerald-400">{msg}</span>}
+            </div>
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }
 

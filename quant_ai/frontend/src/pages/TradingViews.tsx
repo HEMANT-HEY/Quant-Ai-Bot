@@ -12,8 +12,26 @@ import type {
 
 const TIMEFRAMES = ["M5", "M15", "M30", "H1", "H4", "D1"];
 
-export function OverviewPage({ overview, onRefresh }: { overview: OverviewResponse | null; onRefresh: () => void }) {
-  if (!overview) return <LoadingState message="Loading overview..." />;
+export function OverviewPage({
+  overview,
+  apiError,
+  onRefresh,
+}: {
+  overview: OverviewResponse | null;
+  apiError?: string | null;
+  onRefresh: () => void;
+}) {
+  if (!overview) {
+    if (apiError) {
+      return (
+        <EmptyState
+          title="Backend API Unavailable"
+          detail="Run FastAPI locally (--serve-api) on Windows with MetaTrader 5, or enter your HTTPS tunnel URL in General Settings (?api=https://...) when viewing via GitHub Pages."
+        />
+      );
+    }
+    return <LoadingState message="Loading overview..." />;
+  }
 
   const acct = overview.account;
   const fmtMoney = (v: number | null | undefined) =>

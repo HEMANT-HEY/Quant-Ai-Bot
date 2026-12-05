@@ -119,7 +119,7 @@ export default function App() {
   const renderPage = () => {
     switch (page) {
       case "overview":
-        return <OverviewPage overview={overview} onRefresh={() => void refreshOverview()} />;
+        return <OverviewPage overview={overview} apiError={apiError} onRefresh={() => void refreshOverview()} />;
       case "charts":
         return <LiveChartsPage symbols={symbols} />;
       case "intelligence":

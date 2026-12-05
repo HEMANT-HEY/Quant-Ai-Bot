@@ -45,6 +45,7 @@ def create_app(service: Optional[QuantAIService] = None) -> FastAPI:
             "http://localhost:4173",
             "http://127.0.0.1:4173",
             "http://localhost:3000",
+            "https://hemant-hey.github.io",
         ],
         allow_credentials=True,
         allow_methods=["*"],
