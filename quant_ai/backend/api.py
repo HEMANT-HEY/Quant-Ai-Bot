@@ -165,7 +165,12 @@ def create_app(service: Optional[QuantAIService] = None) -> FastAPI:
 
     @app.get("/api/positions")
     def open_positions() -> list[dict[str, Any]]:
-        return svc.get_open_positions()
+        try:
+            return svc.get_open_positions(strict=True)
+        except ConnectionError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/positions/{ticket}/close")
     async def close_position(ticket: int) -> dict[str, Any]:

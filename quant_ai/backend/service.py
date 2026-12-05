@@ -67,7 +67,7 @@ class StrategyRuntimeState(BaseModel):
 class BacktestRunRequest(BaseModel):
     symbol: str = "EURUSD"
     timeframe: Timeframe = Timeframe.M15
-    data_source: str = "MT5_BROKER_HISTORY"  # or "SYNTHETIC_VALIDATION_FIXTURE"
+    data_source: str = "MT5_BROKER_HISTORY"
     bars: int = Field(default=320, ge=120, le=2000)
     in_sample_ratio: float = Field(default=0.65, ge=0.4, le=0.8)
     commission_per_lot: float = Field(default=7.0, ge=0.0)
@@ -255,12 +255,15 @@ class QuantAIService:
         ai_status = self.model_registry.get_status_report()
 
         current_regime = "UNAVAILABLE"
+        regime_error: Optional[str] = None
         if mt5_status["health"]["connected"]:
             try:
                 intel = self.get_market_intelligence(self.settings.symbols[0])
                 current_regime = intel["market_regime"]
-            except Exception:
-                pass
+            except Exception as exc:
+                regime_error = str(exc)
+
+        mt5_error = mt5_status["health"].get("last_error_message") or regime_error
 
         return {
             "trading_mode": self.settings.trading_mode.value,
@@ -268,6 +271,7 @@ class QuantAIService:
             "emergency_stop_active": self.risk_guard.emergency_stop_active,
             "emergency_reason": self.risk_guard.emergency_reason,
             "mt5_connected": bool(mt5_status["health"]["connected"]),
+            "mt5_error": mt5_error,
             "trade_allowed": bool(mt5_status["health"]["trade_allowed"]),
             "account": account,
             "daily_pnl": round(realized_today_pnl + floating_pnl, 2) if (closed_trades or open_positions) else 0.0,
@@ -564,13 +568,17 @@ class QuantAIService:
         self.journal.log_audit(event_type="EMERGENCY_STOP_RESET", message="Emergency stop reset by operator.")
         return self.get_risk_state()
 
-    def get_open_positions(self) -> list[dict[str, Any]]:
+    def get_open_positions(self, strict: bool = False) -> list[dict[str, Any]]:
         if not self.connector.check_health().connected:
+            if strict:
+                self._require_mt5_connected()
             return []
         try:
             pos = self.positions.get_open_positions()
             return [p.model_dump(mode="json") for p in pos]
         except Exception:
+            if strict:
+                raise
             return []
 
     def close_position_by_ticket(self, ticket: int) -> dict[str, Any]:
@@ -624,12 +632,8 @@ class QuantAIService:
                 for tf in (Timeframe.H4, Timeframe.H1, Timeframe.M15, Timeframe.M5)
             }
             disclaimer = "Historical simulation on MT5 broker OHLC data (past results do not guarantee future returns)."
-        elif req.data_source == "SYNTHETIC_VALIDATION_FIXTURE":
-            spec = self._synthetic_spec(sym)
-            candles_by_tf = self._synthetic_multi_tf_fixture(req.bars)
-            disclaimer = "SYNTHETIC VALIDATION FIXTURE ONLY — not real broker history or live trading performance."
         else:
-            raise ValueError(f"Unsupported data_source '{req.data_source}'")
+            raise ValueError(f"Unsupported data_source '{req.data_source}'. Only 'MT5_BROKER_HISTORY' is supported.")
 
         active_strats = [s for s in self._strategies if self._strategy_enabled.get(s.name, True)]
         bt_cfg = BacktestConfig(
@@ -789,91 +793,4 @@ class QuantAIService:
         self.journal.log_audit("GENERAL_SETTINGS_UPDATED", f"Updated symbols={self.settings.symbols}")
         return self.get_general_settings()
 
-    @staticmethod
-    def _synthetic_spec(symbol: str) -> SymbolSpecification:
-        is_jpy = symbol.endswith("JPY")
-        return SymbolSpecification(
-            symbol=symbol,
-            digits=3 if is_jpy else 5,
-            point=0.001 if is_jpy else 0.00001,
-            volume_min=0.01,
-            volume_max=100.0,
-            volume_step=0.01,
-            contract_size=100000.0,
-            tick_size=0.001 if is_jpy else 0.00001,
-            tick_value=1.0,
-            tick_value_profit=1.0,
-            tick_value_loss=1.0,
-            stops_level=20,
-            freeze_level=0,
-            allowed_filling_modes=[FillingMode.IOC, FillingMode.FOK],
-        )
-
-    @staticmethod
-    def _synthetic_multi_tf_fixture(m15_bars: int) -> dict[Timeframe, pd.DataFrame]:
-        start_dt = datetime(2026, 1, 5, 0, 0, tzinfo=timezone.utc)
-        rows = []
-        p = 1.0900
-        t = start_dt
-        idx = 0
-        while len(rows) < m15_bars:
-            wd = t.weekday()
-            if wd == 5 or (wd == 4 and t.hour >= 22) or (wd == 6 and t.hour < 21):
-                t += timedelta(minutes=15)
-                continue
-            phase = idx % 24
-            body = (0.00024 + 0.00010 * np.sin(idx * 0.7)) if phase < 16 else -(0.00022 + 0.00008 * np.cos(idx * 0.6))
-            o = p
-            c = o + body
-            rows.append(
-                {
-                    "time": t,
-                    "open": round(o, 5),
-                    "high": round(max(o, c) + 0.00035, 5),
-                    "low": round(min(o, c) - 0.00035, 5),
-                    "close": round(c, 5),
-                    "tick_volume": 150,
-                    "spread": 12,
-                    "real_volume": 0,
-                }
-            )
-            p = c
-            idx += 1
-            t += timedelta(minutes=15)
-
-        df_m15 = pd.DataFrame(rows)
-
-        def _res(df: pd.DataFrame, rule: str) -> pd.DataFrame:
-            return (
-                df.set_index("time")
-                .resample(rule)
-                .agg({"open": "first", "high": "max", "low": "min", "close": "last", "tick_volume": "sum", "spread": "mean", "real_volume": "sum"})
-                .dropna()
-                .reset_index()
-            )
-
-        prior_h1 = []
-        cp = 1.0900 - 160 * 0.00072
-        th1 = start_dt - timedelta(hours=160)
-        for k in range(160):
-            o = cp
-            c = o + 0.00072
-            prior_h1.append({"time": th1 + timedelta(hours=k), "open": round(o, 5), "high": round(max(o, c) + 0.0006, 5), "low": round(min(o, c) - 0.0006, 5), "close": round(c, 5), "tick_volume": 600, "spread": 12, "real_volume": 0})
-            cp = c
-        ph1 = pd.DataFrame(prior_h1)
-        h1_full = pd.concat([ph1, _res(df_m15, "1h")], ignore_index=True).drop_duplicates(subset=["time"]).reset_index(drop=True)
-        h4_full = pd.concat([_res(ph1, "4h"), _res(df_m15, "4h")], ignore_index=True).drop_duplicates(subset=["time"]).reset_index(drop=True)
-
-        rows_m5 = []
-        for _, r in df_m15.iterrows():
-            t0 = r["time"]
-            o, h, l, c = float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])
-            m1, m2 = o + (c - o) * 0.35, o + (c - o) * 0.70
-            rows_m5.extend([
-                {"time": t0, "open": o, "high": max(o, m1) + 0.0001, "low": min(o, m1) - 0.0001, "close": m1, "tick_volume": 50, "spread": 12, "real_volume": 0},
-                {"time": t0 + timedelta(minutes=5), "open": m1, "high": h, "low": l, "close": m2, "tick_volume": 50, "spread": 12, "real_volume": 0},
-                {"time": t0 + timedelta(minutes=10), "open": m2, "high": max(m2, c) + 0.0001, "low": min(m2, c) - 0.0001, "close": c, "tick_volume": 50, "spread": 12, "real_volume": 0},
-            ])
-
-        return {Timeframe.H4: h4_full, Timeframe.H1: h1_full, Timeframe.M15: df_m15, Timeframe.M5: pd.DataFrame(rows_m5)}
 

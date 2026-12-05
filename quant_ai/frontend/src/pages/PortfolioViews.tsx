@@ -423,8 +423,7 @@ export function BacktestingPage({ symbols }: { symbols: string[] }) {
           <label className="text-xs">
             <span className="text-slate-400">Data Source</span>
             <select value={dataSource} onChange={(e) => setDataSource(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-navy-950 px-2.5 py-2 text-xs">
-              <option value="MT5_BROKER_HISTORY">MT5 Broker History</option>
-              <option value="SYNTHETIC_VALIDATION_FIXTURE">Synthetic Validation Fixture</option>
+              <option value="MT5_BROKER_HISTORY">MT5 Broker History (Live/Historical)</option>
             </select>
           </label>
           <label className="text-xs">
@@ -453,7 +452,7 @@ export function BacktestingPage({ symbols }: { symbols: string[] }) {
       </Panel>
 
       {!latest ? (
-        <EmptyState title="No backtest reports yet" detail="Run a backtest on MT5 broker history (or an explicitly labeled synthetic validation fixture)." />
+        <EmptyState title="No backtest reports yet" detail="Run a walk-forward backtest on live MT5 broker OHLC history." />
       ) : (
         <Panel
           title={`Report ${latest.report_id} — ${latest.symbol} (${latest.timeframe})`}

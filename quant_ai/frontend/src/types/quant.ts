@@ -15,7 +15,8 @@ export type NavPage =
   | "logs"
   | "telegram"
   | "calendar"
-  | "settings";
+  | "settings"
+  | "about";
 
 export interface AccountSnapshot {
   login: number;
@@ -66,6 +67,7 @@ export interface OverviewResponse {
   emergency_stop_active: boolean;
   emergency_reason: string | null;
   mt5_connected: boolean;
+  mt5_error?: string | null;
   trade_allowed: boolean;
   account: AccountSnapshot | null;
   daily_pnl: number;

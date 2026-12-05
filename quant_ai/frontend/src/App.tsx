@@ -9,6 +9,7 @@ import {
   Cpu,
   FileText,
   History,
+  Info,
   Layers,
   LayoutDashboard,
   Menu,
@@ -21,6 +22,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { AboutUsPage } from "./pages/AboutPage";
 import { quantApi, useQuantWebSocket } from "./api/client";
 import { Badge, ErrorBanner } from "./components/ui";
 import {
@@ -66,6 +68,7 @@ const NAV_ITEMS: Array<{ id: NavPage; label: string; icon: React.ComponentType<{
   { id: "logs", label: "System Logs", icon: FileText },
   { id: "telegram", label: "Telegram Settings", icon: Send },
   { id: "settings", label: "General Settings", icon: Settings },
+  { id: "about", label: "About Us", icon: Info },
 ];
 
 const VALID_PAGES = new Set<NavPage>(NAV_ITEMS.map((item) => item.id));
@@ -82,13 +85,14 @@ export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [wsError, setWsError] = useState<string | null>(null);
 
   const refreshOverview = useCallback(async () => {
     try {
       setApiError(null);
       setOverview(await quantApi.getOverview());
     } catch (e) {
-      setApiError(e instanceof Error ? e.message : "Backend API unreachable");
+      setApiError(e instanceof Error ? e.message : String(e));
     }
   }, []);
 
@@ -96,25 +100,32 @@ export default function App() {
     void refreshOverview();
   }, [refreshOverview]);
 
-  const wsConnected = useQuantWebSocket((event, data) => {
-    if ((event === "overview_snapshot" || event === "overview_updated" || event === "pong") && data) {
-      setOverview(data as OverviewResponse);
-    } else if (event === "emergency_stop" || event === "emergency_stop_reset" || event === "mt5_status") {
-      void refreshOverview();
-    }
-  });
+  const wsConnected = useQuantWebSocket(
+    (event, data) => {
+      if ((event === "overview_snapshot" || event === "overview_updated" || event === "pong") && data) {
+        setOverview(data as OverviewResponse);
+      } else if (event === "emergency_stop" || event === "emergency_stop_reset" || event === "mt5_status") {
+        void refreshOverview();
+      }
+    },
+    (err) => setWsError(err)
+  );
 
   const quickEmergencyStop = async () => {
-    if (!overview) return;
-    if (overview.emergency_stop_active) {
-      await quantApi.resetEmergencyStop();
-    } else {
-      await quantApi.triggerEmergencyStop("Top-bar operator emergency stop", false);
+    try {
+      setApiError(null);
+      if (overview?.emergency_stop_active) {
+        await quantApi.resetEmergencyStop();
+      } else {
+        await quantApi.triggerEmergencyStop("Top-bar operator emergency stop", false);
+      }
+      await refreshOverview();
+    } catch (e) {
+      setApiError(e instanceof Error ? e.message : String(e));
     }
-    await refreshOverview();
   };
 
-  const symbols = overview?.symbols ?? ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD"];
+  const symbols = overview?.symbols ?? [];
 
   const renderPage = () => {
     switch (page) {
@@ -152,6 +163,8 @@ export default function App() {
         return <TelegramSettingsPage />;
       case "settings":
         return <GeneralSettingsPage onOverviewRefresh={() => void refreshOverview()} />;
+      case "about":
+        return <AboutUsPage />;
     }
   };
 
@@ -252,6 +265,11 @@ export default function App() {
           {apiError && (
             <div className="mb-4">
               <ErrorBanner message={apiError} onRetry={() => void refreshOverview()} />
+            </div>
+          )}
+          {!apiError && wsError && (
+            <div className="mb-4">
+              <ErrorBanner message={wsError} />
             </div>
           )}
           {renderPage()}

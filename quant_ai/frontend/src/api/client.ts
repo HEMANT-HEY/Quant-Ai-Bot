@@ -49,32 +49,37 @@ export function setApiBaseUrl(url: string): string {
   return normalized;
 }
 
-export function isStaticPagesWithoutBackend(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.location.hostname.endsWith(".github.io") && !getApiBaseUrl();
-}
-
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  if (isStaticPagesWithoutBackend()) {
-    throw new Error(
-      "Static GitHub Pages mode: no backend server attached. Run FastAPI locally on Windows and enter your HTTPS backend URL in General Settings (or ?api=https://...) to view live MT5 data."
-    );
-  }
+  const method = (init?.method ?? "GET").toUpperCase();
   const base = getApiBaseUrl();
   const fullUrl = base ? `${base}${url}` : url;
-  const res = await fetch(fullUrl, {
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    ...init,
-  });
+  let res: Response;
+  try {
+    res = await fetch(fullUrl, {
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      ...init,
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    throw new Error(`${method} ${fullUrl} network error: ${reason}`);
+  }
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const errBody = await res.json();
-      if (errBody?.detail) detail = String(errBody.detail);
-    } catch {
-      // ignore non-json error bodies
+    const rawText = await res.text();
+    let detail = rawText.trim();
+    if (detail) {
+      try {
+        const errBody = JSON.parse(detail) as { detail?: unknown; message?: unknown };
+        if (errBody?.detail) {
+          detail = typeof errBody.detail === "string" ? errBody.detail : JSON.stringify(errBody.detail);
+        } else if (errBody?.message) {
+          detail = String(errBody.message);
+        }
+      } catch {
+        detail = detail.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 240);
+      }
     }
-    throw new Error(detail);
+    const statusLabel = `${res.status}${res.statusText ? ` ${res.statusText}` : ""}`;
+    throw new Error(detail ? `${method} ${url} -> HTTP ${statusLabel}: ${detail}` : `${method} ${url} -> HTTP ${statusLabel}`);
   }
   return (await res.json()) as T;
 }
@@ -188,10 +193,15 @@ export const quantApi = {
     }),
 };
 
-export function useQuantWebSocket(onEvent: (event: string, data: unknown) => void) {
+export function useQuantWebSocket(
+  onEvent: (event: string, data: unknown) => void,
+  onError?: (error: string | null) => void
+) {
   const [connected, setConnected] = useState(false);
   const cbRef = useRef(onEvent);
+  const errRef = useRef(onError);
   cbRef.current = onEvent;
+  errRef.current = onError;
 
   useEffect(() => {
     let active = true;
@@ -200,7 +210,7 @@ export function useQuantWebSocket(onEvent: (event: string, data: unknown) => voi
     let reconnectTimer: number | undefined;
 
     const connect = () => {
-      if (!active || isStaticPagesWithoutBackend()) return;
+      if (!active) return;
       const base = getApiBaseUrl();
       let wsUrl: string;
       if (base) {
@@ -215,6 +225,7 @@ export function useQuantWebSocket(onEvent: (event: string, data: unknown) => voi
       ws.onopen = () => {
         if (!active) return;
         setConnected(true);
+        errRef.current?.(null);
         pingTimer = window.setInterval(() => {
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send("ping");
@@ -226,19 +237,22 @@ export function useQuantWebSocket(onEvent: (event: string, data: unknown) => voi
         try {
           const parsed = JSON.parse(ev.data);
           cbRef.current(parsed.event, parsed.data);
-        } catch {
-          // ignore malformed messages
+        } catch (err) {
+          errRef.current?.(`WebSocket malformed JSON from ${wsUrl}: ${err instanceof Error ? err.message : String(err)}`);
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         if (!active) return;
         setConnected(false);
+        const reason = ev.reason ? ` (${ev.reason})` : "";
+        errRef.current?.(`WebSocket ${wsUrl} closed [code=${ev.code}${reason}]`);
         if (pingTimer) window.clearInterval(pingTimer);
-        reconnectTimer = window.setTimeout(connect, 4000);
+        reconnectTimer = window.setTimeout(connect, 5000);
       };
 
       ws.onerror = () => {
+        errRef.current?.(`WebSocket connection error on ${wsUrl}`);
         ws?.close();
       };
     };

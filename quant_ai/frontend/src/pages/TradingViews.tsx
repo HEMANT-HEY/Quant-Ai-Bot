@@ -23,14 +23,9 @@ export function OverviewPage({
 }) {
   if (!overview) {
     if (apiError) {
-      return (
-        <EmptyState
-          title="Backend API Unavailable"
-          detail="Run FastAPI locally (--serve-api) on Windows with MetaTrader 5, or enter your HTTPS tunnel URL in General Settings (?api=https://...) when viewing via GitHub Pages."
-        />
-      );
+      return <EmptyState title="Live Overview Error" detail={apiError} />;
     }
-    return <LoadingState message="Loading overview..." />;
+    return <LoadingState message="Loading live overview..." />;
   }
 
   const acct = overview.account;
@@ -53,7 +48,16 @@ export function OverviewPage({
       </div>
 
       {!overview.mt5_connected && (
-        <ErrorBanner message="MT5 terminal is disconnected. Account balance, equity, and live market feeds require an active MT5 Demo connection." />
+        <ErrorBanner
+          message={
+            overview.mt5_error
+              ? `MT5 disconnected: ${overview.mt5_error}`
+              : "MT5 terminal is disconnected. Account balance, equity, and live market feeds require an active MT5 connection."
+          }
+        />
+      )}
+      {overview.mt5_connected && overview.mt5_error && (
+        <ErrorBanner message={`MT5 error: ${overview.mt5_error}`} />
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

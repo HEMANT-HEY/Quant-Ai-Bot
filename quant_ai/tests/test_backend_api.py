@@ -27,9 +27,12 @@ def test_backend_disconnected_state_never_fabricates_metrics(tmp_path):
     assert ov["profit_factor"] is None
     assert ov["open_trades_count"] == 0
 
-    # Market chart requires connected MT5 -> clean 503 error
+    # Market chart and Open Positions require connected MT5 -> clean 503 error
     r_chart = client.get("/api/market/chart?symbol=EURUSD&timeframe=H1")
     assert r_chart.status_code == 503
+
+    r_pos = client.get("/api/positions")
+    assert r_pos.status_code == 503
 
     # Built React SPA index served when frontend/dist exists
     r_root = client.get("/")
@@ -100,8 +103,8 @@ def test_backend_all_dashboard_endpoints_and_websocket(tmp_path):
     assert es_reset.status_code == 200
     assert es_reset.json()["emergency_stop_active"] is False
 
-    # Backtest (synthetic validation fixture explicitly tagged)
-    bt = client.post(
+    # Backtest runs strictly on connected MT5 history; synthetic fixture is rejected
+    bt_rejected = client.post(
         "/api/backtest/run",
         json={
             "symbol": "EURUSD",
@@ -110,8 +113,19 @@ def test_backend_all_dashboard_endpoints_and_websocket(tmp_path):
             "bars": 200,
         },
     )
+    assert bt_rejected.status_code == 400
+
+    bt = client.post(
+        "/api/backtest/run",
+        json={
+            "symbol": "EURUSD",
+            "timeframe": "M15",
+            "data_source": "MT5_BROKER_HISTORY",
+            "bars": 200,
+        },
+    )
     assert bt.status_code == 200
-    assert bt.json()["data_source"] == "SYNTHETIC_VALIDATION_FIXTURE"
+    assert bt.json()["data_source"] == "MT5_BROKER_HISTORY"
     assert len(client.get("/api/backtest/reports").json()) == 1
 
     # AI Performance, Telegram, Logs, Trades, Positions

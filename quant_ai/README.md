@@ -48,7 +48,7 @@ Connects or disconnects the local Windows MetaTrader 5 desktop terminal (`termin
 
 ### 5. Walk-Forward Backtesting Engine (`/?page=backtesting`)
 
-Runs chronological In-Sample / Out-of-Sample backtests with realistic transaction costs (spread in pips, commission `$`/lot, slippage in pips) against MT5 broker history or explicitly labeled synthetic validation fixtures.
+Runs chronological In-Sample / Out-of-Sample backtests with realistic transaction costs (spread in pips, commission `$`/lot, slippage in pips) strictly against live/historical MT5 broker data.
 
 ![Walk-Forward Backtesting Engine](docs/screenshots/05-backtesting.png)
 
@@ -87,7 +87,7 @@ quant_ai/
 
 ---
 
-## Dashboard Views (17 Modules)
+## Dashboard Views (18 Modules)
 
 You can navigate via the left sidebar or directly via URL query parameters (`http://127.0.0.1:8000/?page=<id>`):
 
@@ -110,6 +110,7 @@ You can navigate via the left sidebar or directly via URL query parameters (`htt
 | `logs` | System Logs | Live operational, execution, and error logs |
 | `telegram` | Telegram Settings | Configure bot alerts and send test notifications |
 | `settings` | General Settings | Trading mode inspection (`DEMO_AUTO` / `SIGNAL_ONLY`) & platform parameters |
+| `about` | About Us | Full usage guide, system workflow & all platform features (in Hindi) |
 
 ---
 
