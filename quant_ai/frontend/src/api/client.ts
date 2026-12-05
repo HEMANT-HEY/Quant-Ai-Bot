@@ -66,13 +66,16 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const rawText = await res.text();
     let detail = rawText.trim();
+    let isJsonDetail = false;
     if (detail) {
       try {
         const errBody = JSON.parse(detail) as { detail?: unknown; message?: unknown };
         if (errBody?.detail) {
           detail = typeof errBody.detail === "string" ? errBody.detail : JSON.stringify(errBody.detail);
+          isJsonDetail = true;
         } else if (errBody?.message) {
           detail = String(errBody.message);
+          isJsonDetail = true;
         }
       } catch {
         const titleMatch = detail.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -94,6 +97,9 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
           detail = `${detail || "Page not found"} — GitHub Pages serves static UI files only. Open http://127.0.0.1:8000 on your PC or set an HTTPS FastAPI backend URL in General Settings (?api=https://...).`;
         }
       }
+    }
+    if (isJsonDetail && res.status === 503) {
+      throw new Error(`${detail} (HTTP 503)`);
     }
     const statusLabel = `${res.status}${res.statusText ? ` ${res.statusText}` : ""}`;
     throw new Error(detail ? `${method} ${url} -> HTTP ${statusLabel}: ${detail}` : `${method} ${url} -> HTTP ${statusLabel}`);
